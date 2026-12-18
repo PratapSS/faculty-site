@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Loop Visualiser — Java</title>
+<style>
+  :root{
+    --teal:#028090; --seafoam:#00A896; --mint:#02C39A; --orange:#F97316;
+    --ink:#1E293B; --mute:#64748B; --line:#E2E8F0; --bg:#F8FAFC;
+    --codebg:#F1F5F9; --cborder:#CBD5E1;
+    --kw:#B91C6B; --ty:#1D4ED8; --val:#047857; --cmt:#64748B;
+    --ok:#15803D; --okbg:#F0FDF4; --okln:#BBF7D0;
+    --red:#DC2626; --redbg:#FEF2F2;
+    box-sizing:border-box;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Calibri,Arial,sans-serif;color:var(--ink);
+    background:var(--bg);padding:24px;line-height:1.4}
+  .wrap{max-width:1000px;margin:0 auto}
+  h1{font-family:Cambria,Georgia,serif;font-size:30px;margin:0 0 4px}
+  .sub{color:var(--mute);font-size:16px;margin:0 0 18px}
+  .tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+  .tab{border:1.5px solid var(--cborder);background:#fff;color:var(--ink);
+    font-size:16px;font-weight:600;padding:8px 18px;border-radius:24px;cursor:pointer}
+  .tab.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+  .grid{display:grid;grid-template-columns:1.15fr 0.85fr;gap:18px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .panel{border:1px solid var(--line);border-radius:12px;background:#fff;padding:16px}
+  .code{background:var(--codebg);border:1px solid var(--cborder);border-radius:10px;
+    padding:16px;font-family:"Courier New",monospace;font-size:17px;line-height:1.7;white-space:pre;overflow-x:auto}
+  .code .ln{display:block;padding:1px 8px;border-radius:5px;transition:background .15s}
+  .code .cur{background:#FFE9C7;box-shadow:inset 3px 0 0 var(--orange)}
+  .kw{color:var(--kw)} .ty{color:var(--ty)} .val{color:var(--val)} .cmt{color:var(--cmt)}
+  .state{margin-top:0}
+  .state h2{font-family:Cambria,Georgia,serif;font-size:19px;margin:0 0 10px;color:var(--teal)}
+  .var{display:inline-flex;align-items:center;gap:8px;margin:0 0 12px}
+  .var .name{font-family:"Courier New",monospace;font-size:16px;color:var(--mute)}
+  .box{font-family:"Courier New",monospace;font-size:22px;font-weight:700;color:var(--teal);
+    background:#E6F5F4;border:2px solid var(--teal);border-radius:8px;
+    min-width:56px;height:52px;display:inline-flex;align-items:center;justify-content:center;padding:0 10px}
+  .check{border-radius:8px;padding:10px 14px;font-size:16px;margin-bottom:12px;border:1.5px solid}
+  .check.t{background:var(--okbg);border-color:var(--okln);color:var(--ok)}
+  .check.f{background:var(--redbg);border-color:#FCA5A5;color:var(--red)}
+  .check.none{background:#fff;border-color:var(--line);color:var(--mute)}
+  .out{font-family:"Courier New",monospace;font-size:20px;letter-spacing:2px;color:var(--ink);
+    background:#0F172A;color:#E2E8F0;border-radius:8px;padding:12px 14px;min-height:48px}
+  .out .cursor{opacity:.4}
+  .narr{margin-top:14px;font-size:16px;color:var(--ink);min-height:44px;
+    background:#FFF7ED;border:1px solid var(--orange);border-radius:8px;padding:10px 14px}
+  .controls{display:flex;gap:10px;align-items:center;margin-top:18px;flex-wrap:wrap}
+  button.ctl{font-size:16px;font-weight:600;padding:10px 20px;border-radius:8px;border:none;cursor:pointer}
+  .prev{background:#fff;border:1.5px solid var(--cborder);color:var(--ink)}
+  .next{background:var(--teal);color:#fff}
+  .reset{background:#fff;border:1.5px solid var(--cborder);color:var(--mute)}
+  button.ctl:disabled{opacity:.4;cursor:default}
+  .step{font-size:15px;color:var(--mute);margin-left:auto}
+  .legend{font-size:14px;color:var(--mute);margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Loop Visualiser</h1>
+  <p class="sub">Step through each loop and watch <code>i</code> change, the condition get checked, and the body run.</p>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-loop="for">for</button>
+    <button class="tab" data-loop="while">while</button>
+    <button class="tab" data-loop="dowhile">do-while</button>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <div class="code" id="code"></div>
+    </div>
+    <div class="panel state">
+      <h2 id="stateTitle">State</h2>
+      <div class="var"><span class="name">i =</span> <span class="box" id="ivar">–</span></div>
+      <div class="check none" id="check">condition not checked yet</div>
+      <div style="font-size:14px;color:var(--mute);margin-bottom:6px">Output so far</div>
+      <div class="out" id="out"><span class="cursor">▌</span></div>
+    </div>
+  </div>
+
+  <div class="narr" id="narr">Press <b>Next</b> to start.</div>
+
+  <div class="controls">
+    <button class="ctl prev" id="prev" disabled>‹ Prev</button>
+    <button class="ctl next" id="next">Next ›</button>
+    <button class="ctl reset" id="reset">Reset</button>
+    <span class="step" id="stepInfo"></span>
+  </div>
+  <div class="legend">Highlighted line = about to run. Green condition = true (enter/continue). Red = false (loop ends).</div>
+</div>
+
+<script>
+// ---- build step sequences for each loop; all count i from 0 while i < 3 (do-while starts i=5 to show the contrast) ----
+function buildFor(){
+  // lines: 0 init, 1 cond, 2 body(print), 3 update
+  const steps=[]; let out=[];
+  steps.push({line:0,i:null,check:'none',out:out.slice(),narr:'Start. The init part runs once.'});
+  let i=0;
+  steps.push({line:0,i:i,check:'none',out:out.slice(),narr:'init: i = 0 (runs one time only).'});
+  while(true){
+    const t = i<3;
+    steps.push({line:1,i:i,check:t?'t':'f',out:out.slice(),narr:'Check condition i < 3 → '+(t?'true, enter the body.':'false, the loop ends.')});
+    if(!t) break;
+    out.push(i);
+    steps.push({line:2,i:i,check:'t',out:out.slice(),narr:'Body runs: print('+i+').'});
+    i++;
+    steps.push({line:3,i:i,check:'t',out:out.slice(),narr:'update: i++ → i is now '+i+'. Back to the check.'});
+  }
+  steps.push({line:-1,i:i,check:'none',out:out.slice(),narr:'Done. Output: '+out.join(' ')+'.'});
+  return steps;
+}
+function buildWhile(){
+  const steps=[]; let out=[]; let i=0;
+  steps.push({line:0,i:i,check:'none',out:out.slice(),narr:'i = 0 before the loop.'});
+  while(true){
+    const t=i<3;
+    steps.push({line:1,i:i,check:t?'t':'f',out:out.slice(),narr:'while checks i < 3 FIRST → '+(t?'true, run the body.':'false, the loop ends (body may run zero times).')});
+    if(!t) break;
+    out.push(i);
+    steps.push({line:2,i:i,check:'t',out:out.slice(),narr:'Body: print('+i+').'});
+    i++;
+    steps.push({line:3,i:i,check:'t',out:out.slice(),narr:'i++ → i is now '+i+'. Back to the check.'});
+  }
+  steps.push({line:-1,i:i,check:'none',out:out.slice(),narr:'Done. Output: '+out.join(' ')+'.'});
+  return steps;
+}
+function buildDoWhile(){
+  // i starts at 5 to show do-while runs once even though 5<3 is false
+  const steps=[]; let out=[]; let i=5;
+  steps.push({line:0,i:i,check:'none',out:out.slice(),narr:'i = 5 before the loop. Note: 5 < 3 is already false!'});
+  while(true){
+    out.push(i);
+    steps.push({line:2,i:i,check:'none',out:out.slice(),narr:'do-while runs the body FIRST: print('+i+'). (It always runs at least once.)'});
+    i++;
+    steps.push({line:3,i:i,check:'none',out:out.slice(),narr:'i++ → i is now '+i+'.'});
+    const t=i<3;
+    steps.push({line:4,i:i,check:t?'t':'f',out:out.slice(),narr:'NOW check i < 3 → '+(t?'true, loop again.':'false, the loop ends.')});
+    if(!t) break;
+  }
+  steps.push({line:-1,i:i,check:'none',out:out.slice(),narr:'Done. Output: '+out.join(' ')+'. A while loop here would have printed nothing.'});
+  return steps;
+}
+
+const CODE={
+  for:[
+    '<span class="kw">for</span> (<span class="ty">int</span> i = <span class="val">0</span>; i &lt; <span class="val">3</span>; i++) {',
+    '  <span class="cmt">// condition checked here each pass</span>',
+    '  print(i);',
+    '  <span class="cmt">// then i++ runs, then re-check</span>',
+    '}'
+  ],
+  // map step.line -> code line index for 'for': 0 init/1 cond/2 body/3 update
+  while:[
+    '<span class="ty">int</span> i = <span class="val">0</span>;',
+    '<span class="kw">while</span> (i &lt; <span class="val">3</span>) {',
+    '  print(i);',
+    '  i++;',
+    '}'
+  ],
+  dowhile:[
+    '<span class="ty">int</span> i = <span class="val">5</span>;',
+    '<span class="kw">do</span> {',
+    '  print(i);',
+    '  i++;',
+    '} <span class="kw">while</span> (i &lt; <span class="val">3</span>);'
+  ]
+};
+// map internal step.line numbers to displayed code line index, per loop
+const LINEMAP={
+  for:{0:0,1:0,2:2,3:0,'-1':4},          // for: init/cond/update all live on line 0; body line 2
+  while:{0:0,1:1,2:2,3:3,'-1':4},
+  dowhile:{0:0,2:2,3:3,4:4,'-1':4}
+};
+
+let loop='for', steps=buildFor(), idx=0;
+
+function render(){
+  const codeLines=CODE[loop];
+  const stp=steps[idx];
+  const hl = LINEMAP[loop][stp.line];
+  document.getElementById('code').innerHTML = codeLines.map((l,i)=>
+    '<span class="ln'+(i===hl?' cur':'')+'">'+l+'</span>').join('');
+  document.getElementById('ivar').textContent = stp.i===null?'–':stp.i;
+  const chk=document.getElementById('check');
+  if(stp.check==='t'){chk.className='check t';chk.textContent='condition is TRUE → run the body';}
+  else if(stp.check==='f'){chk.className='check f';chk.textContent='condition is FALSE → loop ends';}
+  else {chk.className='check none';chk.textContent='(condition not being checked this step)';}
+  document.getElementById('out').innerHTML = stp.out.join('&nbsp;&nbsp;')+' <span class="cursor">▌</span>';
+  document.getElementById('narr').innerHTML = stp.narr;
+  document.getElementById('stepInfo').textContent = 'Step '+(idx+1)+' / '+steps.length;
+  document.getElementById('prev').disabled = idx===0;
+  document.getElementById('next').disabled = idx===steps.length-1;
+  document.getElementById('stateTitle').textContent = loop==='dowhile'?'State (do-while)':'State';
+}
+function setLoop(l){
+  loop=l; idx=0;
+  steps = l==='for'?buildFor():l==='while'?buildWhile():buildDoWhile();
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.loop===l));
+  render();
+}
+document.getElementById('tabs').addEventListener('click',e=>{if(e.target.dataset.loop)setLoop(e.target.dataset.loop);});
+document.getElementById('next').addEventListener('click',()=>{if(idx<steps.length-1){idx++;render();}});
+document.getElementById('prev').addEventListener('click',()=>{if(idx>0){idx--;render();}});
+document.getElementById('reset').addEventListener('click',()=>{idx=0;render();});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')document.getElementById('next').click();if(e.key==='ArrowLeft')document.getElementById('prev').click();});
+render();
+</script>
+</body>
+</html>

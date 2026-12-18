@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Object Reference Visualiser — Java</title>
+<style>
+  :root{
+    --teal:#028090; --seafoam:#00A896; --orange:#F97316; --ink:#1E293B; --mute:#64748B;
+    --line:#E2E8F0; --bg:#F8FAFC; --codebg:#F1F5F9; --cborder:#CBD5E1;
+    --kw:#B91C6B; --ty:#1D4ED8; --val:#047857; --cmt:#64748B;
+    --red:#DC2626; --redbg:#FEF2F2; --orbg:#FFF7ED; --orln:#FDBA74;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Calibri,Arial,sans-serif;color:var(--ink);
+    background:var(--bg);padding:24px;line-height:1.4}
+  .wrap{max-width:1000px;margin:0 auto}
+  h1{font-family:Cambria,Georgia,serif;font-size:30px;margin:0 0 4px}
+  .sub{color:var(--mute);font-size:16px;margin:0 0 18px}
+  .grid{display:grid;grid-template-columns:0.95fr 1.05fr;gap:18px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .panel{border:1px solid var(--line);border-radius:12px;background:#fff;padding:16px}
+  .code{background:var(--codebg);border:1px solid var(--cborder);border-radius:10px;
+    padding:14px;font-family:"Courier New",monospace;font-size:16px;line-height:1.75;white-space:pre}
+  .code .ln{display:block;padding:2px 8px;border-radius:5px}
+  .code .cur{background:#FFE9C7;box-shadow:inset 3px 0 0 var(--orange)}
+  .code .done{color:#94A3B8}
+  .kw{color:var(--kw)} .ty{color:var(--ty)} .val{color:var(--val)} .cmt{color:var(--cmt)}
+  h2{font-family:Cambria,Georgia,serif;font-size:18px;margin:0 0 12px;color:var(--teal)}
+  /* memory diagram */
+  .stage{position:relative;height:290px;margin-top:4px}
+  .refbox{position:absolute;display:flex;align-items:center;gap:10px}
+  .reflabel{font-family:"Courier New",monospace;font-size:18px;font-weight:700}
+  .slot{width:70px;height:52px;border:2px solid var(--teal);border-radius:8px;background:#E6F5F4;
+    display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--teal);font-weight:700}
+  .slot.null{border-color:var(--mute);border-style:dashed;background:#F1F5F9;color:var(--red);
+    font-family:"Courier New",monospace;font-size:15px}
+  .obj{position:absolute;width:190px;border:2px solid var(--orange);border-radius:10px;background:var(--orbg);padding:10px 12px}
+  .obj .otitle{font-size:12px;font-weight:700;color:#9A3412;text-align:center;margin-bottom:6px}
+  .obj .field{font-family:"Courier New",monospace;font-size:16px;color:var(--ink);text-align:center}
+  .obj .field b{color:#047857}
+  svg.wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .narr{margin-top:16px;font-size:16px;min-height:52px;border-radius:8px;padding:12px 14px;
+    background:var(--orbg);border:1px solid var(--orange)}
+  .narr.warn{background:var(--redbg);border-color:#FCA5A5;color:#991B1B}
+  .controls{display:flex;gap:10px;align-items:center;margin-top:18px;flex-wrap:wrap}
+  button.ctl{font-size:16px;font-weight:600;padding:10px 20px;border-radius:8px;border:none;cursor:pointer}
+  .prev{background:#fff;border:1.5px solid var(--cborder);color:var(--ink)}
+  .next{background:var(--teal);color:#fff}
+  .reset{background:#fff;border:1.5px solid var(--cborder);color:var(--mute)}
+  button.ctl:disabled{opacity:.4;cursor:default}
+  .step{font-size:15px;color:var(--mute);margin-left:auto}
+  .legend{font-size:14px;color:var(--mute);margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Object Reference Visualiser</h1>
+  <p class="sub">Watch what <code>s2 = s1</code> really does — and what happens when you change data or set a reference to null.</p>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Code</h2>
+      <div class="code" id="code"></div>
+    </div>
+    <div class="panel">
+      <h2>Memory</h2>
+      <div class="stage" id="stage">
+        <svg class="wires" id="wires" viewBox="0 0 480 290" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="narr" id="narr">Press <b>Next</b> to step through.</div>
+
+  <div class="controls">
+    <button class="ctl prev" id="prev" disabled>‹ Prev</button>
+    <button class="ctl next" id="next">Next ›</button>
+    <button class="ctl reset" id="reset">Reset</button>
+    <span class="step" id="stepInfo"></span>
+  </div>
+  <div class="legend">Teal boxes = reference variables. Orange box = the actual object. Arrows show what each reference points to.</div>
+</div>
+
+<script>
+const CODE=[
+  '<span class="ty">Student</span> s1 = <span class="kw">new</span> <span class="ty">Student</span>();',
+  '<span class="ty">Student</span> s2 = s1;',
+  's2.marks = <span class="val">99</span>;',
+  's1 = <span class="kw">null</span>;'
+];
+// steps describe: which code line, s1 target, s2 target, object marks, narration, warn
+const STEPS=[
+  {line:-1, s1:'none', s2:'none', marks:0, exists:false, narr:'Nothing created yet. Press Next.', warn:false},
+  {line:0,  s1:'obj',  s2:'none', marks:0, exists:true,  narr:'new Student() builds ONE object; s1 points to it (marks = 0).', warn:false},
+  {line:1,  s1:'obj',  s2:'obj',  marks:0, exists:true,  narr:'s2 = s1 copies the REFERENCE, not the object. Now s1 and s2 point to the SAME object. No new object was made.', warn:false},
+  {line:2,  s1:'obj',  s2:'obj',  marks:99,exists:true,  narr:'s2.marks = 99 changes the shared object — so s1.marks is also 99. They are the same object!', warn:true},
+  {line:3,  s1:'null', s2:'obj',  marks:99,exists:true,  narr:'s1 = null unhooks s1 only. s2 still points to the object; the object is unchanged. They were never linked otherwise.', warn:false}
+];
+
+let idx=0;
+function render(){
+  const st=STEPS[idx];
+  // code
+  document.getElementById('code').innerHTML = CODE.map((l,i)=>{
+    let cls='ln';
+    if(i===st.line) cls+=' cur';
+    else if(st.line>=0 && i<st.line) cls+=' done';
+    else if(st.line===-1) {} 
+    return '<span class="'+cls+'">'+l+'</span>';
+  }).join('');
+  // stage
+  const stage=document.getElementById('stage');
+  // clear previous ref boxes/objects (keep svg)
+  [...stage.querySelectorAll('.refbox,.obj')].forEach(e=>e.remove());
+  // s1 box
+  stage.insertAdjacentHTML('beforeend', refBox('s1',30, st.s1));
+  stage.insertAdjacentHTML('beforeend', refBox('s2',150, st.s2));
+  // object
+  if(st.exists){
+    stage.insertAdjacentHTML('beforeend',
+      '<div class="obj" style="right:8px;top:95px"><div class="otitle">Student object</div>'+
+      '<div class="field">name: null</div><div class="field">marks: <b>'+st.marks+'</b></div></div>');
+  }
+  drawWires(st);
+  const n=document.getElementById('narr');
+  n.className='narr'+(st.warn?' warn':'');
+  n.innerHTML=st.narr;
+  document.getElementById('stepInfo').textContent='Step '+(idx+1)+' / '+STEPS.length;
+  document.getElementById('prev').disabled=idx===0;
+  document.getElementById('next').disabled=idx===STEPS.length-1;
+}
+function refBox(name,top,target){
+  const slot = target==='null'
+    ? '<div class="slot null">null</div>'
+    : (target==='none' ? '<div class="slot null" style="color:#94A3B8;border-color:#CBD5E1">–</div>'
+                       : '<div class="slot">●</div>');
+  return '<div class="refbox" style="left:6px;top:'+top+'px"><span class="reflabel">'+name+'</span>'+slot+'</div>';
+}
+function drawWires(st){
+  const svg=document.getElementById('wires');
+  svg.innerHTML='';
+  // object anchor (left-middle of object) in viewBox coords ~ (285,150); ref slots right edge ~ (150, y)
+  const objX=282, objY=150;
+  function wire(fromY){
+    return '<path d="M 150 '+fromY+' C 210 '+fromY+', 230 '+objY+', '+objX+' '+objY+'" stroke="#028090" stroke-width="3" fill="none" marker-end="url(#ah)"/>';
+  }
+  let paths='<defs><marker id="ah" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#028090"/></marker></defs>';
+  // s1 slot center ~ y 52 ; s2 slot center ~ y 172  (matching top:30 and top:150 plus ~26 half-height)
+  if(st.exists && st.s1==='obj') paths+=wire(56);
+  if(st.exists && st.s2==='obj') paths+=wire(176);
+  svg.innerHTML=paths;
+}
+document.getElementById('next').addEventListener('click',()=>{if(idx<STEPS.length-1){idx++;render();}});
+document.getElementById('prev').addEventListener('click',()=>{if(idx>0){idx--;render();}});
+document.getElementById('reset').addEventListener('click',()=>{idx=0;render();});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')document.getElementById('next').click();if(e.key==='ArrowLeft')document.getElementById('prev').click();});
+render();
+</script>
+</body>
+</html>

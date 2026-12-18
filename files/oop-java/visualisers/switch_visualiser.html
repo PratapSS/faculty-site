@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Switch Fall-through Visualiser — Java</title>
+<style>
+  :root{
+    --teal:#028090; --orange:#F97316; --ink:#1E293B; --mute:#64748B;
+    --line:#E2E8F0; --bg:#F8FAFC; --codebg:#F1F5F9; --cborder:#CBD5E1;
+    --kw:#B91C6B; --ty:#1D4ED8; --val:#047857; --cmt:#64748B;
+    --ok:#15803D; --okbg:#F0FDF4; --okln:#BBF7D0;
+    --red:#DC2626; --redbg:#FEF2F2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Calibri,Arial,sans-serif;color:var(--ink);
+    background:var(--bg);padding:24px;line-height:1.4}
+  .wrap{max-width:1000px;margin:0 auto}
+  h1{font-family:Cambria,Georgia,serif;font-size:30px;margin:0 0 4px}
+  .sub{color:var(--mute);font-size:16px;margin:0 0 18px}
+  .top{display:flex;gap:22px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+  .toggle{display:flex;gap:8px;align-items:center}
+  .toggle label{font-size:16px;font-weight:600}
+  .tab{border:1.5px solid var(--cborder);background:#fff;color:var(--ink);
+    font-size:15px;font-weight:600;padding:7px 14px;border-radius:22px;cursor:pointer}
+  .tab.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+  .xpick{display:flex;gap:6px;align-items:center}
+  .xbtn{width:40px;height:40px;border-radius:8px;border:1.5px solid var(--cborder);background:#fff;
+    font-family:"Courier New",monospace;font-size:18px;font-weight:700;cursor:pointer;color:var(--ink)}
+  .xbtn.sel{background:var(--orange);color:#fff;border-color:var(--orange)}
+  .grid{display:grid;grid-template-columns:1.2fr 0.8fr;gap:18px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .panel{border:1px solid var(--line);border-radius:12px;background:#fff;padding:16px}
+  .code{background:var(--codebg);border:1px solid var(--cborder);border-radius:10px;
+    padding:14px;font-family:"Courier New",monospace;font-size:16px;line-height:1.65;white-space:pre;overflow-x:auto}
+  .code .ln{display:block;padding:2px 8px;border-radius:5px}
+  .code .cur{background:#FFE9C7;box-shadow:inset 3px 0 0 var(--orange)}
+  .code .ran{background:#FDECEC}
+  .kw{color:var(--kw)} .ty{color:var(--ty)} .val{color:var(--val)} .cmt{color:var(--cmt)}
+  .arrow{color:var(--red);font-weight:700}
+  h2{font-family:Cambria,Georgia,serif;font-size:19px;margin:0 0 10px;color:var(--teal)}
+  .out{font-family:"Courier New",monospace;font-size:20px;color:#E2E8F0;background:#0F172A;
+    border-radius:8px;padding:12px 14px;min-height:48px}
+  .narr{margin-top:14px;font-size:16px;min-height:44px;border-radius:8px;padding:10px 14px}
+  .narr.info{background:#FFF7ED;border:1px solid var(--orange)}
+  .narr.warn{background:var(--redbg);border:1px solid #FCA5A5;color:#991B1B}
+  .controls{display:flex;gap:10px;align-items:center;margin-top:18px;flex-wrap:wrap}
+  button.ctl{font-size:16px;font-weight:600;padding:10px 20px;border-radius:8px;border:none;cursor:pointer}
+  .prev{background:#fff;border:1.5px solid var(--cborder);color:var(--ink)}
+  .next{background:var(--teal);color:#fff}
+  .reset{background:#fff;border:1.5px solid var(--cborder);color:var(--mute)}
+  button.ctl:disabled{opacity:.4;cursor:default}
+  .step{font-size:15px;color:var(--mute);margin-left:auto}
+  .legend{font-size:14px;color:var(--mute);margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Switch Fall-through Visualiser</h1>
+  <p class="sub">Watch control enter at the matching case — and, without <code>break</code>, drop into the cases below it.</p>
+
+  <div class="top">
+    <div class="toggle">
+      <label>break:</label>
+      <button class="tab" data-mode="with">with break</button>
+      <button class="tab active" data-mode="without">without break</button>
+    </div>
+    <div class="xpick">
+      <label style="font-size:16px;font-weight:600;margin-right:4px">x =</label>
+      <button class="xbtn sel" data-x="1">1</button>
+      <button class="xbtn" data-x="2">2</button>
+      <button class="xbtn" data-x="3">3</button>
+      <button class="xbtn" data-x="9">9</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="panel"><div class="code" id="code"></div></div>
+    <div class="panel">
+      <h2>Output</h2>
+      <div class="out" id="out">–</div>
+      <div style="font-size:14px;color:var(--mute);margin:14px 0 6px">Matched case</div>
+      <div style="font-family:'Courier New',monospace;font-size:18px;font-weight:700;color:var(--orange)" id="matched">–</div>
+    </div>
+  </div>
+
+  <div class="narr info" id="narr">Choose a value of x and press Next.</div>
+
+  <div class="controls">
+    <button class="ctl prev" id="prev" disabled>‹ Prev</button>
+    <button class="ctl next" id="next">Next ›</button>
+    <button class="ctl reset" id="reset">Reset</button>
+    <span class="step" id="stepInfo"></span>
+  </div>
+  <div class="legend">Amber line = running now. Pink = already run this pass. Toggle break on/off to compare.</div>
+</div>
+
+<script>
+// code lines (indexes): 0 switch,1 case1,2 case2,3 case3,4 default,5 close
+function codeLines(withBreak){
+  const b = withBreak ? ' <span class="kw">break</span>;' : ' <span class="cmt">// no break</span>';
+  return [
+    '<span class="kw">switch</span> (x) {',
+    '  <span class="kw">case</span> <span class="val">1</span>: print(<span class="val">"one"</span>);'+b,
+    '  <span class="kw">case</span> <span class="val">2</span>: print(<span class="val">"two"</span>);'+b,
+    '  <span class="kw">case</span> <span class="val">3</span>: print(<span class="val">"three"</span>);'+b,
+    '  <span class="kw">default</span>: print(<span class="val">"other"</span>);',
+    '}'
+  ];
+}
+const CASE_LINE={1:1,2:2,3:3}; // value -> code line
+const CASE_WORD={1:'one',2:'two',3:'three'};
+
+function buildSteps(x,withBreak){
+  const steps=[]; let out=[];
+  const matched = (x===1||x===2||x===3) ? x : 'default';
+  // step: enter switch
+  steps.push({line:0,ran:[],out:[],narr:'switch (x) with x = '+x+'. Look for a matching case label.',warn:false,matched:matched});
+  if(matched==='default'){
+    steps.push({line:4,ran:[4],out:['other'],narr:'No case matches x = '+x+', so default runs: prints "other".',warn:false,matched:'default'});
+    steps.push({line:5,ran:[4],out:['other'],narr:'End of switch. Output: other',warn:false,matched:'default'});
+    return steps;
+  }
+  // matched a case
+  let line=CASE_LINE[x];
+  steps.push({line:line,ran:[line],out:[],narr:'x = '+x+' matches case '+x+'. Enter here.',warn:false,matched:x});
+  // run cases from matched downward
+  const order=[1,2,3].filter(c=>c>=x);
+  let ran=[];
+  for(let k=0;k<order.length;k++){
+    const c=order[k];
+    out.push(CASE_WORD[c]); ran.push(CASE_LINE[c]);
+    steps.push({line:CASE_LINE[c],ran:ran.slice(),out:out.slice(),
+      narr:'case '+c+' runs: prints "'+CASE_WORD[c]+'".',warn:false,matched:x});
+    if(withBreak){
+      steps.push({line:CASE_LINE[c],ran:ran.slice(),out:out.slice(),
+        narr:'break; → jump out of the switch now.',warn:false,matched:x});
+      steps.push({line:5,ran:ran.slice(),out:out.slice(),narr:'End of switch. Output: '+out.join(' '),warn:false,matched:x});
+      return steps;
+    } else {
+      if(k<order.length-1){
+        steps.push({line:CASE_LINE[c],ran:ran.slice(),out:out.slice(),
+          narr:'No break! Control FALLS THROUGH into the next case ↓',warn:true,matched:x});
+      }
+    }
+  }
+  // fell through all cases into default (no break)
+  out.push('other'); ran.push(4);
+  steps.push({line:4,ran:ran.slice(),out:out.slice(),narr:'Still no break — falls into default: prints "other".',warn:true,matched:x});
+  steps.push({line:5,ran:ran.slice(),out:out.slice(),narr:'End of switch. Output: '+out.join(' ')+'  ← everything from the match down ran!',warn:true,matched:x});
+  return steps;
+}
+
+let mode='without', x=1, steps=buildSteps(1,false), idx=0;
+
+function render(){
+  const lines=codeLines(mode==='with');
+  const stp=steps[idx];
+  document.getElementById('code').innerHTML=lines.map((l,i)=>{
+    let cls='ln';
+    if(stp.ran.includes(i)) cls+=' ran';
+    if(i===stp.line) cls+=' cur';
+    return '<span class="'+cls+'">'+l+'</span>';
+  }).join('');
+  document.getElementById('out').textContent = stp.out.length?stp.out.join('  '):'–';
+  document.getElementById('matched').textContent = stp.matched==='default'?'default':('case '+stp.matched);
+  const n=document.getElementById('narr');
+  n.className='narr '+(stp.warn?'warn':'info');
+  n.innerHTML=stp.narr;
+  document.getElementById('stepInfo').textContent='Step '+(idx+1)+' / '+steps.length;
+  document.getElementById('prev').disabled=idx===0;
+  document.getElementById('next').disabled=idx===steps.length-1;
+}
+function rebuild(){steps=buildSteps(x,mode==='with');idx=0;render();}
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+  mode=t.dataset.mode;
+  document.querySelectorAll('.tab').forEach(o=>o.classList.toggle('active',o.dataset.mode===mode));
+  rebuild();
+}));
+document.querySelectorAll('.xbtn').forEach(b=>b.addEventListener('click',()=>{
+  x=parseInt(b.dataset.x);
+  document.querySelectorAll('.xbtn').forEach(o=>o.classList.toggle('sel',o===b));
+  rebuild();
+}));
+document.getElementById('next').addEventListener('click',()=>{if(idx<steps.length-1){idx++;render();}});
+document.getElementById('prev').addEventListener('click',()=>{if(idx>0){idx--;render();}});
+document.getElementById('reset').addEventListener('click',()=>{idx=0;render();});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')document.getElementById('next').click();if(e.key==='ArrowLeft')document.getElementById('prev').click();});
+render();
+</script>
+</body>
+</html>
